@@ -19,7 +19,7 @@ async function start(){if(!token)return;try{await api('/api/me');$('auth').class
 async function loadDevices(){devices=await api('/api/devices');$('devices').innerHTML='';$('findDevice').innerHTML='';devices.forEach(d=>{let card=document.createElement('div');card.className='device';card.innerHTML=`<div class="tag">${esc(d.platform)}</div><h3>${esc(d.name)}</h3><p class="small">ID: ${d.id.slice(0,8)}…</p><p class="small">Last seen: ${new Date(d.last_seen*1000).toLocaleString()}</p><div class="row"><button class="btn" data-ring="${d.id}">Ring</button><button class="btn secondary" data-chat="${d.id}">Messages</button></div><button class="btn secondary" data-rename="${d.id}">Rename</button><button class="btn danger" data-remove="${d.id}">Remove</button>`;$('devices').append(card);let o=document.createElement('option');o.value=d.id;o.textContent=d.name;$('findDevice').append(o)});document.querySelectorAll('[data-ring]').forEach(b=>b.onclick=()=>ring(b.dataset.ring));document.querySelectorAll('[data-chat]').forEach(b=>b.onclick=()=>openChat(b.dataset.chat));document.querySelectorAll('[data-rename]').forEach(b=>b.onclick=()=>rename(b.dataset.rename));document.querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>removeDevice(b.dataset.remove));let sel=$('selfDevice'),old=sel.value;sel.innerHTML='';devices.forEach(d=>{let o=document.createElement('option');o.value=d.id;o.textContent=d.name;sel.append(o)});if(devices.some(d=>d.id===old))sel.value=old;startRingPolling()}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function addDevice(){try{let d=await api('/api/devices',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('devname').value||'My Device',platform:$('platform').value})});$('mydevice').textContent='Registered device ID: '+d.device_id;await loadDevices()}catch(e){alert(e.message)}}
-async function ring(id){try{let sender=$('selfDevice').value;if(!sender)throw Error('Select this device first');await api('/api/ring',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender_device:sender,recipient_device:id})});alert('Ring command sent. The target Connect client must be open and online to receive the ring in this MVP.')}catch(e){alert(e.message)}}
+async function ring(id){const target=devices.find(d=>d.id===id);if(!confirm('Send a ring alert to '+(target?.name||'this device')+'?'))return;try{let sender=$('selfDevice').value;if(!sender)throw Error('Select this device first');await api('/api/ring',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sender_device:sender,recipient_device:id})});$('mydevice').textContent='Ring request sent. The other device must have CONNECT open and online.'}catch(e){alert(e.message)}}
 async function rename(id){let n=prompt('New device name');if(!n)return;try{await api('/api/devices/'+id+'/name?name='+encodeURIComponent(n),{method:'PATCH'});await loadDevices()}catch(e){alert(e.message)}}
 async function removeDevice(id){if(!confirm('Remove and revoke this device?'))return;try{await api('/api/devices/'+id,{method:'DELETE'});await loadDevices()}catch(e){alert(e.message)}}
 function openChat(id){active=id;$('chat').classList.remove('hidden');$('chatTitle').textContent='Messages · '+(devices.find(d=>d.id===id)?.name||'Device');loadMessages()}
@@ -40,12 +40,23 @@ async function startRingPolling(){
  await poll();ringTimer=setInterval(poll,2500);
 }
 async function playRing(id){
+ const accepted=window.confirm('CONNECT ring alert\\n\\nYour other device is requesting your attention. Press OK to play the ring sound for 10 seconds, or Cancel to dismiss.');
+ if(!accepted){await api('/api/rings/'+id+'/ack',{method:'POST'}).catch(()=>{});return}
  try{
-  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-  const ctx=new Ctx();let stopAt=Date.now()+10000;
-  const beep=()=>{if(Date.now()>=stopAt){ctx.close();return}let osc=ctx.createOscillator(),gain=ctx.createGain();osc.frequency.value=880;gain.gain.value=.08;osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+.22);setTimeout(beep,650)};
-  await ctx.resume();beep();setTimeout(()=>api('/api/rings/'+id+'/ack',{method:'POST'}).catch(()=>{}),100);
- }catch(e){}
+  const Ctx=window.AudioContext||window.webkitAudioContext;
+  if(!Ctx){alert('Audio is not supported in this browser.');return}
+  const ctx=new Ctx();await ctx.resume();
+  const started=ctx.currentTime;
+  const pattern=[880,0,1046,0,880,0,1318,0];
+  const tick=()=>{
+   const elapsed=ctx.currentTime-started;
+   if(elapsed>=10){ctx.close();api('/api/rings/'+id+'/ack',{method:'POST'}).catch(()=>{});return}
+   const freq=pattern[Math.floor(elapsed*2)%pattern.length];
+   if(freq){const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.value=freq;gain.gain.setValueAtTime(0.0001,ctx.currentTime);gain.gain.exponentialRampToValueAtTime(0.11,ctx.currentTime+0.025);gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+0.22);osc.connect(gain);gain.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.24)}
+   setTimeout(tick,250)
+  };
+  tick()
+ }catch(e){console.error('CONNECT ring audio:',e);api('/api/rings/'+id+'/ack',{method:'POST'}).catch(()=>{})}
 }
 if(token)start();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
