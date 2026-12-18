@@ -14,7 +14,7 @@ android {
         versionCode = 2
         versionName = "1.0.0"
         // IMPORTANT: replace this with your deployed CONNECT website URL before building.
-        buildConfigField("String", "CONNECT_BASE_URL", "\"https://YOUR-CONNECT-WEBSITE.example/\"")
+        buildConfigField("String", "CONNECT_BASE_URL", "\"https://connect-ifgl.onrender.com/\"")
     }
 
     buildFeatures { buildConfig = true }
