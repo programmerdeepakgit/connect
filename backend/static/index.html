@@ -47,6 +47,7 @@ async function playRing(id){
   await ctx.resume();beep();setTimeout(()=>api('/api/rings/'+id+'/ack',{method:'POST'}).catch(()=>{}),100);
  }catch(e){}
 }
-\nif(token)start();
+if(token)start();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script></body></html>
