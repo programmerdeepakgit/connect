@@ -7,9 +7,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).resolve().parents[1]
-DB = ROOT / "connect.db"
-UPLOADS = ROOT / "uploads"
-UPLOADS.mkdir(exist_ok=True)
+
+DATA_DIR = Path(os.getenv("CONNECT_DATA_DIR", str(ROOT)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+DB = DATA_DIR / "connect.db"
+UPLOADS = DATA_DIR / "uploads"
+UPLOADS.mkdir(parents=True, exist_ok=True)
 SECRET = os.getenv("CONNECT_SECRET", "DEV_ONLY_CHANGE_THIS_SECRET")
 MAX_AUDIO_MB = int(os.getenv("MAX_AUDIO_MB", "12"))
 
